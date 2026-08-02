@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Depends, Header, Query
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, Header, Query, Request
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -12,6 +12,9 @@ from typing import List, Optional, Literal
 from datetime import datetime, timedelta, timezone
 import jwt
 from passlib.context import CryptContext
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.util import get_remote_address
+from slowapi.errors import RateLimitExceeded
 
 
 ROOT_DIR = Path(__file__).parent
@@ -25,10 +28,15 @@ db = client[os.environ['DB_NAME']]
 JWT_SECRET = os.environ['JWT_SECRET']
 JWT_ALGO = "HS256"
 JWT_EXPIRE_DAYS = int(os.environ.get('JWT_EXPIRE_DAYS', '30'))
+ADMIN_KEY = os.environ.get('ADMIN_KEY', 'nearby-admin-dev-key-change-me')
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
+limiter = Limiter(key_func=get_remote_address)
+
 app = FastAPI()
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 api_router = APIRouter(prefix="/api")
 
 logging.basicConfig(level=logging.INFO)
@@ -100,6 +108,25 @@ class FriendPublic(BaseModel):
     friends_since: str
 
 
+class FeaturedCreate(BaseModel):
+    sponsor_name: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=1, max_length=120)
+    image_base64: str
+    cta_label: Optional[str] = "Learn more"
+    cta_url: Optional[str] = None
+    active: bool = True
+
+
+class FeaturedPublic(BaseModel):
+    id: str
+    sponsor_name: str
+    title: str
+    image_base64: str
+    cta_label: str
+    cta_url: Optional[str] = None
+    active: bool
+
+
 # ============ Helpers ============
 
 def hash_password(p: str) -> str:
@@ -166,7 +193,8 @@ async def root():
 
 
 @api_router.post("/auth/register", response_model=TokenResponse)
-async def register(body: RegisterInput):
+@limiter.limit("5/minute")
+async def register(request: Request, body: RegisterInput):
     username = body.username.lower().strip()
     existing = await db.users.find_one({"username": username})
     if existing:
@@ -186,7 +214,8 @@ async def register(body: RegisterInput):
 
 
 @api_router.post("/auth/login", response_model=TokenResponse)
-async def login(body: LoginInput):
+@limiter.limit("10/minute")
+async def login(request: Request, body: LoginInput):
     username = body.username.lower().strip()
     user = await db.users.find_one({"username": username}, {"_id": 0})
     if not user or not verify_password(body.password, user["password_hash"]):
@@ -227,6 +256,7 @@ async def create_post(body: PostCreate, user: dict = Depends(current_user)):
         "caption": (body.caption or "").strip()[:280],
         "lat": body.lat,
         "lon": body.lon,
+        "location": {"type": "Point", "coordinates": [body.lon, body.lat]},
         "privacy": body.privacy,
         "created_at": now.isoformat(),
         "expires_at": expires_at.isoformat(),
@@ -418,6 +448,67 @@ async def remove_friend(friend_id: str, user: dict = Depends(current_user)):
     return {"ok": True}
 
 
+# ---- Featured / Sponsored ----
+
+def require_admin(x_admin_key: Optional[str] = Header(default=None)) -> bool:
+    if not x_admin_key or x_admin_key != ADMIN_KEY:
+        raise HTTPException(status_code=403, detail="Admin key required")
+    return True
+
+
+def to_featured_public(f: dict) -> dict:
+    return {
+        "id": f["id"],
+        "sponsor_name": f["sponsor_name"],
+        "title": f["title"],
+        "image_base64": f["image_base64"],
+        "cta_label": f.get("cta_label") or "Learn more",
+        "cta_url": f.get("cta_url"),
+        "active": f.get("active", True),
+    }
+
+
+@api_router.get("/featured/active", response_model=Optional[FeaturedPublic])
+async def active_featured():
+    """Public: one active featured/sponsored post to render at top of the feed."""
+    doc = await db.featured_posts.find_one({"active": True}, {"_id": 0})
+    if not doc:
+        return None
+    return to_featured_public(doc)
+
+
+@api_router.post("/admin/featured", response_model=FeaturedPublic, dependencies=[Depends(require_admin)])
+async def create_featured(body: FeaturedCreate):
+    fid = str(uuid.uuid4())
+    doc = {
+        "id": fid,
+        "sponsor_name": body.sponsor_name.strip(),
+        "title": body.title.strip(),
+        "image_base64": body.image_base64,
+        "cta_label": (body.cta_label or "Learn more").strip()[:32],
+        "cta_url": (body.cta_url or "").strip() or None,
+        "active": bool(body.active),
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.featured_posts.insert_one(doc)
+    return to_featured_public(doc)
+
+
+@api_router.get("/admin/featured", response_model=List[FeaturedPublic], dependencies=[Depends(require_admin)])
+async def list_featured():
+    cursor = db.featured_posts.find({}, {"_id": 0}).sort("created_at", -1)
+    docs = await cursor.to_list(length=200)
+    return [to_featured_public(d) for d in docs]
+
+
+@api_router.delete("/admin/featured/{featured_id}", dependencies=[Depends(require_admin)])
+async def delete_featured(featured_id: str):
+    result = await db.featured_posts.delete_one({"id": featured_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Not found")
+    return {"ok": True}
+
+
 # Include the router
 app.include_router(api_router)
 
@@ -436,7 +527,9 @@ async def on_startup():
     await db.users.create_index("id", unique=True)
     await db.posts.create_index("expires_at")
     await db.posts.create_index("user_id")
+    await db.posts.create_index([("location", "2dsphere")])
     await db.friendships.create_index([("user_id", 1), ("friend_id", 1)], unique=True)
+    await db.featured_posts.create_index("active")
 
 
 @app.on_event("shutdown")

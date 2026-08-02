@@ -35,6 +35,16 @@ export type Friend = {
   friends_since: string;
 };
 
+export type Featured = {
+  id: string;
+  sponsor_name: string;
+  title: string;
+  image_base64: string;
+  cta_label: string;
+  cta_url?: string | null;
+  active: boolean;
+};
+
 async function getToken(): Promise<string | null> {
   return storage.secureGet<string>(TOKEN_KEY, "");
 }
@@ -110,4 +120,5 @@ export const api = {
     request<{ ok: boolean }>(`/friends/${id}`, { method: "POST" }),
   removeFriend: (id: string) =>
     request<{ ok: boolean }>(`/friends/${id}`, { method: "DELETE" }),
+  featured: () => request<Featured | null>("/featured/active", {}, false),
 };

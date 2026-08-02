@@ -8,12 +8,13 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
+  Linking,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { api, Post } from "@/src/api";
+import { api, Post, Featured } from "@/src/api";
 import { getCurrentLocation, openAppSettings } from "@/src/location";
 import { theme } from "@/src/theme";
 import { storage } from "@/src/utils/storage";
@@ -52,6 +53,7 @@ function distanceLabel(m: number, isMine: boolean): string {
 
 export default function FeedScreen() {
   const [posts, setPosts] = useState<Post[]>([]);
+  const [featured, setFeatured] = useState<Featured | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>("");
   const [needsLocation, setNeedsLocation] = useState(false);
@@ -81,8 +83,12 @@ export default function FeedScreen() {
       }
       setNeedsLocation(false);
       try {
-        const data = await api.nearby(loc.lat, loc.lon, radiusOverride ?? radius);
+        const [data, feat] = await Promise.all([
+          api.nearby(loc.lat, loc.lon, radiusOverride ?? radius),
+          api.featured().catch(() => null),
+        ]);
         setPosts(data);
+        setFeatured(feat);
       } catch (e: any) {
         setError(e?.message || "Could not load feed");
       } finally {
@@ -256,6 +262,47 @@ export default function FeedScreen() {
             paddingBottom: insets.bottom + 100,
           }}
           ItemSeparatorComponent={() => <View style={{ height: theme.spacing.lg }} />}
+          ListHeaderComponent={
+            featured ? (
+              <TouchableOpacity
+                testID={`featured-card-${featured.id}`}
+                activeOpacity={0.85}
+                onPress={() => {
+                  if (featured.cta_url) Linking.openURL(featured.cta_url);
+                }}
+                style={styles.featuredCard}
+              >
+                <Image
+                  source={{ uri: `data:image/jpeg;base64,${featured.image_base64}` }}
+                  style={styles.featuredImage}
+                />
+                <LinearGradient
+                  colors={["transparent", "rgba(28,28,30,0.9)"]}
+                  locations={[0.35, 1]}
+                  style={styles.featuredScrim}
+                />
+                <View style={styles.featuredBadge}>
+                  <Ionicons name="storefront" size={11} color={theme.colors.onBrandPrimary} />
+                  <Text style={styles.featuredBadgeText}>Sponsored</Text>
+                </View>
+                <View style={styles.featuredInfo}>
+                  <Text style={styles.featuredSponsor} numberOfLines={1}>
+                    {featured.sponsor_name}
+                  </Text>
+                  <Text style={styles.featuredTitle} numberOfLines={3}>
+                    {featured.title}
+                  </Text>
+                  {!!featured.cta_url && (
+                    <View style={styles.featuredCta}>
+                      <Text style={styles.featuredCtaText}>{featured.cta_label}</Text>
+                      <Ionicons name="arrow-forward" size={14} color={theme.colors.onBrandPrimary} />
+                    </View>
+                  )}
+                </View>
+              </TouchableOpacity>
+            ) : null
+          }
+          ListHeaderComponentStyle={featured ? { marginBottom: theme.spacing.lg } : undefined}
           refreshControl={
             <RefreshControl
               refreshing={loading}
@@ -473,5 +520,75 @@ const styles = StyleSheet.create({
     color: theme.colors.onBrandPrimary,
     fontWeight: "600",
     fontSize: theme.font.base,
+  },
+  featuredCard: {
+    backgroundColor: theme.colors.surfaceInverse,
+    borderRadius: theme.radius.lg,
+    overflow: "hidden",
+    position: "relative",
+  },
+  featuredImage: { width: "100%", aspectRatio: 16 / 9 },
+  featuredScrim: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    top: 0,
+  },
+  featuredBadge: {
+    position: "absolute",
+    top: theme.spacing.md,
+    left: theme.spacing.md,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: theme.colors.brand,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: theme.radius.pill,
+  },
+  featuredBadgeText: {
+    color: theme.colors.onBrandPrimary,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 0.5,
+    textTransform: "uppercase",
+  },
+  featuredInfo: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    padding: theme.spacing.lg,
+  },
+  featuredSponsor: {
+    color: "rgba(249,249,247,0.8)",
+    fontSize: theme.font.sm,
+    fontWeight: "600",
+    marginBottom: 4,
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+  },
+  featuredTitle: {
+    color: theme.colors.onSurfaceInverse,
+    fontSize: theme.font.lg,
+    fontWeight: "700",
+    lineHeight: 22,
+  },
+  featuredCta: {
+    marginTop: theme.spacing.md,
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: theme.colors.brand,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: 8,
+    borderRadius: theme.radius.pill,
+  },
+  featuredCtaText: {
+    color: theme.colors.onBrandPrimary,
+    fontSize: theme.font.base,
+    fontWeight: "700",
   },
 });
