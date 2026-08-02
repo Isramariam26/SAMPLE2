@@ -1,24 +1,35 @@
 {
   "expo": {
-    "name": "frontend",
+    "name": "Nearby",
     "slug": "frontend",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "frontend",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.emergent.meetlocal.t4t6qy"
+      "bundleIdentifier": "com.emergent.meetlocal.t4t6qy",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Capture photos to share with people nearby",
+        "NSPhotoLibraryUsageDescription": "Choose photos to share with people nearby",
+        "NSLocationWhenInUseUsageDescription": "Show and share photos near you"
+      }
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#000000"
+        "backgroundColor": "#F9F9F7"
       },
       "edgeToEdgeEnabled": true,
-      "package": "com.emergent.meetlocal.t4t6qy"
+      "package": "com.emergent.meetlocal.t4t6qy",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.READ_EXTERNAL_STORAGE"
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -33,7 +44,20 @@
           "image": "./assets/images/splash-image.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#000000"
+          "backgroundColor": "#F9F9F7"
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Show and share photos near you"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose photos to share with people nearby",
+          "cameraPermission": "Capture photos to share with people nearby"
         }
       ]
     ],
