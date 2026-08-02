@@ -1,0 +1,225 @@
+{
+  "app_name": "Nearby",
+  "personality": "1 iOS-Native Clean",
+  "personality_one_liner": "A stark, modern minimalist aesthetic that frames ephemeral local photos with generous negative space and crisp typography, stripping away generic social media clutter.",
+  "color": {
+    "surface": "#F9F9F7",
+    "onSurface": "#1C1C1E",
+    "surfaceSecondary": "#FFFFFF",
+    "onSurfaceSecondary": "#1C1C1E",
+    "surfaceTertiary": "#F0F0EE",
+    "onSurfaceTertiary": "#4A4A4C",
+    "surfaceInverse": "#1C1C1E",
+    "onSurfaceInverse": "#F9F9F7",
+    "brand": "#D96C4A",
+    "brandPrimary": "#D96C4A",
+    "onBrandPrimary": "#FFFFFF",
+    "brandSecondary": "#E8A28E",
+    "onBrandSecondary": "#1C1C1E",
+    "brandTertiary": "#FDF0EC",
+    "onBrandTertiary": "#C05536",
+    "success": "#4A6B53",
+    "onSuccess": "#FFFFFF",
+    "warning": "#D49D42",
+    "onWarning": "#1C1C1E",
+    "error": "#C94B4B",
+    "onError": "#FFFFFF",
+    "info": "#4A4A4C",
+    "onInfo": "#FFFFFF",
+    "border": "#E5E5EA",
+    "borderStrong": "#C7C7CC",
+    "divider": "#E5E5EA"
+  },
+  "color_dark": {
+    "surface": "#121212",
+    "onSurface": "#EDEDED",
+    "surfaceSecondary": "#1C1C1E",
+    "onSurfaceSecondary": "#EDEDED",
+    "surfaceTertiary": "#2C2C2E",
+    "onSurfaceTertiary": "#A0A0A5",
+    "surfaceInverse": "#EDEDED",
+    "onSurfaceInverse": "#121212",
+    "brand": "#E07A59",
+    "brandPrimary": "#E07A59",
+    "onBrandPrimary": "#121212",
+    "brandSecondary": "#B55234",
+    "onBrandSecondary": "#EDEDED",
+    "brandTertiary": "#3D211A",
+    "onBrandTertiary": "#F0A78F",
+    "success": "#5C8266",
+    "onSuccess": "#121212",
+    "warning": "#E6B355",
+    "onWarning": "#121212",
+    "error": "#DE6464",
+    "onError": "#121212",
+    "info": "#A0A0A5",
+    "onInfo": "#121212",
+    "border": "#38383A",
+    "borderStrong": "#48484A",
+    "divider": "#2C2C2E"
+  },
+  "typography": {
+    "displayFontFamily": "Geist",
+    "textFontFamily": "Geist",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Generous vertical breathing room. Cards and images are separated by intentional padding (lg/xl). Interactive elements (buttons) require standard height (min 44pt).",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 6,
+    "md": 12,
+    "lg": 20,
+    "pill": 999
+  },
+  "shadow_tier": 1,
+  "navigation": "bottom_tabs",
+  "icon_set": "Phosphor",
+  "glassmorphism": {
+    "enabled": true,
+    "do's": [
+      "Sticky headers over the scrolling photo feed.",
+      "Bottom tab bar.",
+      "Floating action buttons or 'Refresh Nearby' pills.",
+      "Bottom sheet headers/drag handles (like the capture publish sheet)."
+    ],
+    "dont's": [
+      "Do not blur photo cards themselves.",
+      "Do not apply to form inputs.",
+      "Do not use on body text regions."
+    ]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-glass-effect",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "Auth",
+      "purpose": "Simple username/password login/register.",
+      "states": {
+        "loading": "Spinner centrally aligned.",
+        "empty": "N/A",
+        "error": "Inline text below inputs."
+      },
+      "layout": "Minimalist single column. Large 'Geist' display heading. Inputs stacked with labels above. Submit button sticky at the bottom using KeyboardAvoidingView."
+    },
+    {
+      "name": "Onboarding",
+      "purpose": "3-screen tutorial explaining location radius, privacy controls, and ephemeral posts.",
+      "states": {
+        "loading": "N/A",
+        "empty": "N/A",
+        "error": "N/A"
+      },
+      "layout": "Full-bleed imagery per step (Map aerial, Privacy Lock, Hourglass). MUST use the vertical gradient scrim pattern (top: transparent -> bottom: 70%+ surfaceInverse). Text overlays at the bottom 30-40% using onSurfaceInverse. A primary CTA 'Next/Get Started' fixed at the bottom."
+    },
+    {
+      "name": "Feed",
+      "purpose": "Location-based photo feed (manual refresh).",
+      "states": {
+        "loading": "Skeleton cards representing images.",
+        "empty": "Illustration/Icon with 'No photos nearby yet. Be the first!' and a CTA to capture.",
+        "error": "Readable error message + Retry button."
+      },
+      "layout": "Vertical list of edge-to-edge or lg-padded full-width photo cards. Sticky 'Refresh Nearby' pill floating at top center (glassmorphism base). Each card displays the photo with a subtle gradient text-scrim at the bottom. Expiration timer (1h/4h) in a brandTertiary chip overlay on the image."
+    },
+    {
+      "name": "Capture",
+      "purpose": "Camera capture interface.",
+      "states": {
+        "loading": "Camera initializing spinner.",
+        "empty": "N/A",
+        "error": "Camera permission error with prompt to settings."
+      },
+      "layout": "Full-screen camera preview. Minimal UI: large shutter button anchored at the bottom, flip camera icon, and close button at top. No cluttered menus."
+    },
+    {
+      "name": "PostPreview",
+      "purpose": "Configure privacy and expiration before sending the captured photo.",
+      "states": {
+        "loading": "Posting spinner overlay.",
+        "empty": "N/A",
+        "error": "Failed to post banner."
+      },
+      "layout": "Presented as a Bottom Sheet or full-screen Modal. Top half: Captured photo thumbnail. Bottom half: Settings. 'Privacy' segmented control (Public nearby / Friends only / Just me). 'Duration' segmented control (1h / 4h / 12h / 24h). Sticky 'Share' button at bottom."
+    },
+    {
+      "name": "Profile",
+      "purpose": "User profile and met-friends list.",
+      "states": {
+        "loading": "Spinner.",
+        "empty": "No friends added yet.",
+        "error": "Could not load profile."
+      },
+      "layout": "Header with avatar and username. Below: a clean list view of friends (avatar, name, mutual connections if any). Sticky 'Add Friend' FAB or fixed top action."
+    }
+  ],
+  "haptics": {
+    "button_press": "impactLight",
+    "tab_change": "selection",
+    "capture_shutter": "impactMedium",
+    "toggle_switch": "impactLight",
+    "refresh_feed": "notificationSuccess",
+    "post_sent": "notificationSuccess"
+  },
+  "images": {
+    "onboarding_step_1": {
+      "url": "https://images.unsplash.com/photo-1593266432400-4ee632e15d6d?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzF8MHwxfHNlYXJjaHwxfHxtaW5pbWFsaXN0JTIwbmVpZ2hib3Job29kJTIwbWFwJTIwcGluJTIwYWVyaWFsJTIwdmlld3xlbnwwfHx8fDE3ODU2OTUzMjd8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "minimalist neighborhood map pin aerial view"
+    },
+    "onboarding_step_2": {
+      "url": "https://images.unsplash.com/photo-1637008336770-b95d637fd5fa?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2OTV8MHwxfHNlYXJjaHwxfHxtaW5pbWFsaXN0JTIwc2hpZWxkJTIwbG9jayUyMGFic3RyYWN0fGVufDB8fHx8MTc4NTY5NTMyN3ww&ixlib=rb-4.1.0&q=85",
+      "alt": "minimalist shield lock abstract"
+    },
+    "onboarding_step_3": {
+      "url": "https://images.unsplash.com/photo-1555255675-1d2d8db2d191?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NzZ8MHwxfHNlYXJjaHwxfHxtaW5pbWFsaXN0JTIwYWJzdHJhY3QlMjBob3VyJTIwZ2xhc3MlMjB0aW1lfGVufDB8fHx8MTc4NTY5NTMyN3ww&ixlib=rb-4.1.0&q=85",
+      "alt": "minimalist abstract hour glass time"
+    },
+    "feed_dummy_1": {
+      "url": "https://images.unsplash.com/photo-1453614512568-c4024d13c247?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTZ8MHwxfHNlYXJjaHwxfHxhZXN0aGV0aWMlMjBjb2ZmZWUlMjBzaG9wJTIwaW50ZXJpb3IlMjBuZWFyYnl8ZW58MHx8fHwxNzg1Njk1MzI3fDA&ixlib=rb-4.1.0&q=85",
+      "alt": "aesthetic coffee shop interior nearby"
+    },
+    "feed_dummy_2": {
+      "url": "https://images.unsplash.com/photo-1784400620991-ef723a636076?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMzN8MHwxfHNlYXJjaHwxfHxiZWF1dGlmdWwlMjBuZWlnaGJvcmhvb2QlMjBzdHJlZXQlMjBwYXJrJTIwc3Vuc2V0fGVufDB8fHx8MTc4NTY5NTMyN3ww&ixlib=rb-4.1.0&q=85",
+      "alt": "beautiful neighborhood street park sunset"
+    },
+    "avatar_dummy_1": {
+      "url": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2OTV8MHwxfHNlYXJjaHwxfHxwb3J0cmFpdCUyMG1pbmltYWxpc3QlMjB5b3VuZyUyMHBlcnNvbiUyMHN0dWRpb3xlbnwwfHx8fDE3ODU2OTUzMjd8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "portrait minimalist young person studio"
+    },
+    "avatar_dummy_2": {
+      "url": "https://images.unsplash.com/photo-1759873821511-05c06ce184d0?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMzN8MHwxfHNlYXJjaHwxfHx5b3VuZyUyMHdvbWFuJTIwc21pbGluZyUyMHBvcnRyYWl0JTIwb3V0ZG9vcnxlbnwwfHx8fDE3ODU2OTUzMjd8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "young woman smiling portrait outdoor"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Strictly follow the 'iOS-Native Clean' personality guidelines. Do not clutter the app with unnecessary icons, dividers, or heavy drop shadows.",
+    "Implement the gradient-to-dark scrim pattern (transparent to 70%+ surfaceInverse) strictly on all onboarding screens and feed photo overlays where text sits on imagery to ensure legibility.",
+    "Ensure 'Refresh Nearby' is a floating action or pill and NOT real-time. Ephemeral details (1h, 4h, 12h, 24h) should be distinctly visible on the photo cards using brandTertiary chips.",
+    "The camera capture screen should be as close to full-screen as possible with the shutter button layered over the live view.",
+    "Use Phosphor icons. All icons on a given screen must use the same weight/style (e.g., all 'regular' or all 'fill').",
+    "Never use indigo, blue, purple, or magenta. Stick entirely to the provided Ochre/Terracotta (#D96C4A) brand accent and warm monochrome colors."
+  ]
+}
