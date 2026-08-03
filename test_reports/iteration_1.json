@@ -1,0 +1,26 @@
+{
+  "summary": "First iteration testing for Nearby (Emergent Google OAuth). Backend: 8/8 pytest tests passed covering root JSON, /api/discover (4 spots), /api/auth/me 401 JSON without auth, /api/auth/register returning 410 JSON (core signup-JSON-parse fix confirmed), /api/auth/session 401 JSON on invalid id, /api/auth/me 200 with Bearer + Cookie for seeded session, and /api/auth/logout clearing session. Frontend: 5/5 Playwright checks passed — /signup and /login render with correct data-testids, unauthenticated / redirects to /login, seeded session_token cookie causes / to load Home with correct profile name/email and 4 discovery cards, and Sign out clears the session and redirects to /login (toast 'Signed out' shown).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py stores expires_at as datetime object in Mongo (fine) but /api/auth/session inserts datetime while get_current_user tolerates both str/naive/aware — OK, but standardize to always store timezone-aware datetimes and read consistently.",
+    "CORS allow_origins currently reads env and splits by comma; with CORS_ORIGINS='*' and allow_credentials=True, browsers reject credentialed CORS with wildcard. Currently frontend and backend share same host so cookies work via same-origin, but if a different origin is used it will break — recommend explicit origin.",
+    "No unique index on users.email or user_sessions.session_token — recommend adding indexes to prevent duplicates and speed lookups.",
+    "No token rotation/refresh; sessions live 7 days without invalidation on password/security change (n/a for OAuth but worth noting)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/backend_test.py"
+  ],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "test_credentials": "Emergent-managed Google OAuth. Real Google login cannot be automated; seeded test_database.users + test_database.user_sessions with a TEST_ prefixed session_token per /app/memory/test_credentials.md and used it via cookie for Playwright and Bearer for pytest.",
+  "seed_data_creation": "Seeded ephemeral users/sessions with 'TEST_'/'test-' prefixes and cleaned up after tests (both pytest fixture teardown and manual mongosh cleanup for the Playwright run).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "All 8 pytest tests and 5 Playwright checks currently pass. Backend endpoints under test: GET /api/, GET /api/discover, GET /api/auth/me, POST /api/auth/session, POST /api/auth/logout, POST /api/auth/register. Frontend routes: /signup, /login, /, plus AuthCallback mounted when URL hash contains session_id=. Auth uses cookie 'session_token' (httpOnly, Secure, SameSite=None) OR Authorization: Bearer. Preview host: json-signup-debug.preview.emergentagent.com.",
+  "rca of the issue": "Original bug 'Unexpected token \\'<\\', \\'<!DOCTYPE\\'... is not valid JSON' occurred when the frontend called res.json() on an HTML response. Two fixes in place: (1) /api/auth/register now raises HTTPException(410, ...) so FastAPI returns JSON {detail: ...} with Content-Type application/json — verified via test_register_legacy_returns_410_json; (2) apiFetch in /app/frontend/src/lib/api.js inspects content-type before calling res.json(), throwing a descriptive ApiError instead of a JSON parse error. Both defenses confirmed working."
+}

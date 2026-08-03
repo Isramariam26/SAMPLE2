@@ -1,6 +1,12 @@
-// Test IDs for the home / landing feature. Naming follows the directive
-// in ./auth.js (keys camelCase, values kebab-case `<feature>-<element>`).
+// Test IDs for the Home / discovery feed feature.
 
 export const HOME = {
-	emergentLink: 'home-emergent-link',
+        page: 'home-page',
+        profileCard: 'home-profile-card',
+        profileName: 'home-profile-name',
+        profileEmail: 'home-profile-email',
+        signOutButton: 'home-sign-out-button',
+        discoveryFeed: 'home-discovery-feed',
+        discoveryCard: 'home-discovery-card',
+        emergentLink: 'home-emergent-link',
 };
