@@ -1,0 +1,76 @@
+{
+  "project_name": "Nearby",
+  "app_type": "hybrid_fullstack (React + FastAPI)",
+  "context": "Location-based Social/Discovery Web App",
+  "theme_archetype": "Pastel & Soft meets Neo-Brutalism (Archetype 3)",
+  "typography": {
+    "fonts": "Install and use 'Cabinet Grotesk' or 'Outfit' for Headings, and 'Satoshi' or 'IBM Plex Sans' for Body text.",
+    "rules": "CRITICAL: BANNED 'Inter', 'Roboto', 'Open Sans' for Headings. Use radical weight contrast (e.g., font-black for H1, font-medium for body). Tight letter spacing (tracking-tight) for headlines > 32px. Never use generic centered alignment by default.",
+    "hierarchy": "H1 max text-5xl to text-6xl. Body text-base. Maintain 2 Tailwind steps max between heading and subheading."
+  },
+  "colors": {
+    "base": "Warm off-white (#FAFAF8) or butter yellow (#FDE047) for backgrounds.",
+    "primary": "Mint green (#A7F3D0) or vibrant peach (#FFDAB9) for primary action areas.",
+    "accents": "Deep charcoal (#171717) for borders, text, and hard shadows. NEVER use pure #000000.",
+    "contrast": "Strict APCA/WCAG check. High-contrast dark text over pastel backgrounds. Avoid full-screen gradients."
+  },
+  "visual_enhancers": {
+    "borders": "Thick 2px solid charcoal (#171717) borders on cards, input fields, and buttons to create a tactile neo-brutalist feel.",
+    "shadows": "Hard offset drop shadows on interactive elements (e.g., `shadow-[4px_4px_0_0_rgba(23,23,23,1)]`). Increase shadow spread on hover.",
+    "surfaces": "Solid flat colors. Avoid muddy glassmorphism unless strictly needed for a sticky nav (if used, apply `backdrop-blur-xl bg-white/80` + 1px bottom border). NEVER use fully transparent backgrounds under content.",
+    "corner_radius": "Subtle rounding (`rounded-md` or `rounded-lg`) mixed with the hard shadows."
+  },
+  "grids_and_layouts": {
+    "general": "Bento Grid Protocol (Tetris Mode) for the Home discovery feed. Emphasize asymmetry and negative space.",
+    "spacing": "Generous spacing. Use `p-8` or `p-12` on large containers. Internal card padding must be at least `p-6` to prevent border collision.",
+    "auth_pages": "Split-screen layout. Left side: Oversized brand typography + abstract map image background. Right side: Minimal, high-contrast Auth form with chunky buttons.",
+    "home_page": "Top sticky nav (with Profile Card / Avatar). Main content: Masonry or asymmetrical grid showing 'Nearby' discoveries (cafes, people placeholders)."
+  },
+  "motion": {
+    "libraries": "framer-motion for React animations.",
+    "interactions": "Hover states on cards: slight lift (`-translate-y-1`), shadow expansion. Bouncy button clicks (`whileTap={{ scale: 0.95 }}`).",
+    "rules": "CRITICAL: No `transition: all`. Use specific transforms (e.g., `transition: transform 0.2s ease, box-shadow 0.2s ease`). Respect `prefers-reduced-motion`."
+  },
+  "component_guidelines": {
+    "auth_form": "Use Shadcn `Input` and `Button`, but heavily customized. Strip the default Vercel-look. Add the 2px solid border and hard shadow. The 'Sign in with Google' button must be prominent with the Google G icon.",
+    "profile_card": "Solid pastel background, bold username, distinct 2px border.",
+    "discovery_feed_card": "Image on top (max-h-[300px] object-cover), thick border enclosing the card, bold location name below.",
+    "toasts": "Use `sonner` for auth error/success notifications."
+  },
+  "accessibility": {
+    "focus_states": "Must have HIGHER contrast. E.g., `focus:ring-2 focus:ring-charcoal focus:ring-offset-2 focus:outline-none`.",
+    "testing_attributes": "All interactive and key informational elements MUST include a `data-testid` attribute (e.g., `data-testid=\"login-submit-button\"`, `data-testid=\"google-auth-button\"`)."
+  },
+  "media": {
+    "image_urls": {
+      "auth_background": [
+        {
+          "url": "https://images.pexels.com/photos/6288284/pexels-photo-6288284.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+          "description": "Abstract top view of map with geometric cutouts. Perfect for the left side of the split-screen auth layout."
+        }
+      ],
+      "discovery_feed": [
+        {
+          "url": "https://images.unsplash.com/photo-1516197370049-569c4eaba1d6?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1ODR8MHwxfHNlYXJjaHw0fHxwZW9wbGUlMjBoYW5naW5nJTIwb3V0JTIwY2FmZXxlbnwwfHx8fDE3ODU3MzI3ODJ8MA&ixlib=rb-4.1.0&q=85",
+          "description": "People chatting in a cafe; use as a 'Nearby' placeholder card on the Home page."
+        },
+        {
+          "url": "https://images.unsplash.com/photo-1672305330907-8092be9161ea?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1ODR8MHwxfHNlYXJjaHwyfHxwZW9wbGUlMjBoYW5naW5nJTIwb3V0JTIwY2FmZXxlbnwwfHx8fDE3ODU3MzI3ODJ8MA&ixlib=rb-4.1.0&q=85",
+          "description": "Group of friends hanging out at a restaurant table; use as another discovery feed placeholder."
+        }
+      ]
+    },
+    "rules": "Images must have `max-h-[80vh]` on mobile to prevent blocking content. Do not blanket overlay images with high opacity black; keep the images vivid."
+  },
+  "instructions_to_main_agent": [
+    "Use React `.js` (JSX) files. DO NOT output `.tsx` files.",
+    "Implement the custom Neo-Brutalist styling (2px borders, hard shadows) in the Shadcn components and Tailwind utility classes.",
+    "The signup page is calling an endpoint that returns HTML instead of JSON. Ensure the frontend request URL is aligned with `/api/auth/register` and gracefully handle JSON parsing in the fetch call.",
+    "Only username and password are required for the standard signup/login (no email/phone).",
+    "Integrate the 'Emergent-managed Google Auth' button on both Login and Signup pages.",
+    "Build three main views: 1) Signup Page, 2) Login Page, 3) Home Page (shown after login, featuring a user profile card, sign-out button, and 'nearby' discovery feed).",
+    "Setup a frontend router (e.g., react-router-dom) to handle navigation between `/login`, `/signup`, and `/`.",
+    "CRITICAL: Do not forget to assign `data-testid` to all forms, inputs, and buttons."
+  ],
+  "UNIVERSAL_GUIDELINES_FOR_MAIN_AGENT": "Avoid generic layouts, simplistic gradients, and uniform styling. You MUST NOT apply universal transitions (`transition: all`). You MUST NOT center align the app container (`.App { text-align: center; }`). Use `sonner` for toasts. Every interaction needs micro-animations (hover states, clicks). Use 2-3x more spacing than feels comfortable. Never use AI assistant emojis for icons. Missing categories (like logos) should use actual icon libraries (lucide-react), NOT placeholder text."
+}
