@@ -35,6 +35,13 @@ SAMPLE2 — Fix "Unexpected token '<', '<!DOCTYPE '... is not valid JSON" on Sig
 - Frontend: Signup, Login, Home, AuthCallback pages with neo-brutalist design (2px charcoal borders, hard offset shadows, pastel accents, Cabinet Grotesk/Satoshi fonts)
 - Tested: 8/8 backend pytest + 5/5 Playwright checks passing
 
+## Implemented (2026-02-03 · iteration 2)
+- **Save Spots**: `POST/DELETE /api/spots/{id}/save` + `GET /api/spots/saved/list`; Home has Nearby/Saved tabs with count badge; bookmark toggle on every card
+- **Friend Pins**: `POST /api/spots/{id}/checkin` + `spot_checkins` collection; each card shows a stacked-avatar row (real check-ins mixed with seeded friends), excluding the current user
+- **Real Radius**: spots now have lat/lng; `GET /api/discover?lat=&lng=` recomputes Haversine distance; Home has 5/15/30-min + All chips and a "Use my location" button (browser geolocation API); empty state prompts widening
+- **Share Card**: public `GET /api/spots/{id}` + `/s/:id` share page (works signed-out); Share button on each card uses `navigator.share` and falls back to clipboard copy with a toast
+- Tested: 17/17 backend pytest + all Playwright checks passing
+
 ## Backlog / next
 - **P1** Save/like a spot → private "list" per user
 - **P1** Real geolocation → filter spots by radius (browser geo API)
