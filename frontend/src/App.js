@@ -6,6 +6,7 @@ import Signup from "@/pages/Signup";
 import Login from "@/pages/Login";
 import Home from "@/pages/Home";
 import AuthCallback from "@/pages/AuthCallback";
+import SharePage from "@/pages/SharePage";
 
 function AppRouter() {
   const location = useLocation();
@@ -20,6 +21,7 @@ function AppRouter() {
       <Route path="/" element={<Home />} />
       <Route path="/login" element={<Login />} />
       <Route path="/signup" element={<Signup />} />
+      <Route path="/s/:id" element={<SharePage />} />
       <Route path="*" element={<Home />} />
     </Routes>
   );
