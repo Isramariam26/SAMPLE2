@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, Request, Response, HTTPException, Cookie, Header, Depends, Query
+from fastapi import FastAPI, APIRouter, Request, Response, HTTPException, Cookie, Header, Depends, Query, UploadFile, File, Form
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -7,8 +7,9 @@ import math
 import logging
 import uuid
 import httpx
+import requests
 from pathlib import Path
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional, List
 from datetime import datetime, timezone, timedelta
 
@@ -24,8 +25,79 @@ db = client[os.environ['DB_NAME']]
 EMERGENT_SESSION_URL = "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data"
 SESSION_DURATION_DAYS = 7
 
+# --- Object storage (Emergent) ---
+STORAGE_URL = "https://integrations.emergentagent.com/objstore/api/v1/storage"
+EMERGENT_KEY = os.environ.get("EMERGENT_LLM_KEY")
+APP_NAME = os.environ.get("APP_NAME", "nearby")
+_storage_key: Optional[str] = None
+
+
+def init_storage() -> Optional[str]:
+    global _storage_key
+    if _storage_key:
+        return _storage_key
+    if not EMERGENT_KEY:
+        return None
+    try:
+        r = requests.post(f"{STORAGE_URL}/init", json={"emergent_key": EMERGENT_KEY}, timeout=30)
+        r.raise_for_status()
+        _storage_key = r.json()["storage_key"]
+        return _storage_key
+    except Exception as e:
+        logging.getLogger(__name__).error(f"Storage init failed: {e}")
+        return None
+
+
+def put_object(path: str, data: bytes, content_type: str) -> dict:
+    key = init_storage()
+    if not key:
+        raise HTTPException(status_code=503, detail="Object storage is not configured")
+    r = requests.put(
+        f"{STORAGE_URL}/objects/{path}",
+        headers={"X-Storage-Key": key, "Content-Type": content_type},
+        data=data,
+        timeout=120,
+    )
+    if r.status_code == 403:
+        # storage_key expired — reset and retry once
+        globals()["_storage_key"] = None
+        key = init_storage()
+        r = requests.put(
+            f"{STORAGE_URL}/objects/{path}",
+            headers={"X-Storage-Key": key, "Content-Type": content_type},
+            data=data,
+            timeout=120,
+        )
+    r.raise_for_status()
+    return r.json()
+
+
+def get_object(path: str):
+    key = init_storage()
+    if not key:
+        raise HTTPException(status_code=503, detail="Object storage is not configured")
+    r = requests.get(
+        f"{STORAGE_URL}/objects/{path}",
+        headers={"X-Storage-Key": key},
+        timeout=60,
+    )
+    if r.status_code == 404:
+        raise HTTPException(status_code=404, detail="File not found")
+    r.raise_for_status()
+    return r.content, r.headers.get("Content-Type", "application/octet-stream")
+
+
 # Create the main app without a prefix
 app = FastAPI()
+
+
+@app.on_event("startup")
+async def _startup():
+    try:
+        init_storage()
+    except Exception as e:
+        logging.getLogger(__name__).warning(f"Storage init at startup skipped: {e}")
+
 
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
@@ -250,6 +322,45 @@ SPOTS = [
 SPOTS_BY_ID = {s["id"]: s for s in SPOTS}
 
 
+async def load_user_spots() -> List[dict]:
+    """Fetch user-created spots from Mongo, normalized to the same shape as seed SPOTS."""
+    out = []
+    async for s in db.user_spots.find({}, {"_id": 0}).sort("created_at", -1):
+        out.append({
+            "id": s["id"],
+            "name": s["name"],
+            "lat": s["lat"],
+            "lng": s["lng"],
+            "tag": s.get("tag", "Spot"),
+            "image": s["image"],  # relative /api/files/... or full URL
+            "blurb": s.get("blurb", ""),
+            "seed_visitors": [],
+            "created_by": s.get("created_by"),
+            "created_by_name": s.get("created_by_name"),
+        })
+    return out
+
+
+async def get_spot_by_id(spot_id: str) -> Optional[dict]:
+    if spot_id in SPOTS_BY_ID:
+        return SPOTS_BY_ID[spot_id]
+    s = await db.user_spots.find_one({"id": spot_id}, {"_id": 0})
+    if not s:
+        return None
+    return {
+        "id": s["id"],
+        "name": s["name"],
+        "lat": s["lat"],
+        "lng": s["lng"],
+        "tag": s.get("tag", "Spot"),
+        "image": s["image"],
+        "blurb": s.get("blurb", ""),
+        "seed_visitors": [],
+        "created_by": s.get("created_by"),
+        "created_by_name": s.get("created_by_name"),
+    }
+
+
 def haversine_m(lat1, lng1, lat2, lng2):
     R = 6371000.0
     phi1, phi2 = math.radians(lat1), math.radians(lat2)
@@ -281,6 +392,31 @@ async def visitors_for(spot_id: str, exclude_user_id: Optional[str] = None, limi
     return out
 
 
+async def ratings_for(spot_id: str, user_id: Optional[str] = None):
+    """Return {avg, count, my_rating} for a spot."""
+    pipeline = [
+        {"$match": {"spot_id": spot_id}},
+        {"$group": {"_id": "$spot_id", "avg": {"$avg": "$stars"}, "count": {"$sum": 1}}},
+    ]
+    agg = await db.ratings.aggregate(pipeline).to_list(length=1)
+    stats = agg[0] if agg else {"avg": 0, "count": 0}
+    my = None
+    if user_id:
+        doc = await db.ratings.find_one({"spot_id": spot_id, "user_id": user_id}, {"_id": 0, "stars": 1})
+        if doc:
+            my = doc["stars"]
+    return {
+        "avg": round(stats["avg"], 2) if stats.get("count") else 0.0,
+        "count": stats.get("count", 0),
+        "my_rating": my,
+    }
+
+
+async def has_checked_in(user_id: str, spot_id: str) -> bool:
+    doc = await db.spot_checkins.find_one({"user_id": user_id, "spot_id": spot_id}, {"_id": 1})
+    return doc is not None
+
+
 def serialize_spot(s: dict, user_lat: Optional[float], user_lng: Optional[float]) -> dict:
     lat, lng = s["lat"], s["lng"]
     ref_lat = user_lat if user_lat is not None else BASE_LAT
@@ -290,10 +426,11 @@ def serialize_spot(s: dict, user_lat: Optional[float], user_lng: Optional[float]
         "name": s["name"],
         "tag": s["tag"],
         "image": s["image"],
-        "blurb": s["blurb"],
+        "blurb": s.get("blurb", ""),
         "lat": lat,
         "lng": lng,
         "distance_m": haversine_m(ref_lat, ref_lng, lat, lng),
+        "created_by_name": s.get("created_by_name"),
     }
 
 
@@ -307,30 +444,75 @@ async def discover(
     session_token: Optional[str] = Cookie(default=None),
 ):
     user = await get_current_user(request, authorization, session_token) if request else None
+    user_id = (user or {}).get("user_id")
+
     saved_ids = set()
-    if user:
-        async for row in db.saved_spots.find({"user_id": user["user_id"]}, {"_id": 0, "spot_id": 1}):
+    checkin_ids = set()
+    if user_id:
+        async for row in db.saved_spots.find({"user_id": user_id}, {"_id": 0, "spot_id": 1}):
             saved_ids.add(row["spot_id"])
+        async for row in db.spot_checkins.find({"user_id": user_id}, {"_id": 0, "spot_id": 1}):
+            checkin_ids.add(row["spot_id"])
+
+    all_spots = SPOTS + await load_user_spots()
 
     spots_out = []
-    for s in SPOTS:
+    for s in all_spots:
         payload = serialize_spot(s, lat, lng)
-        payload["visitors"] = await visitors_for(s["id"], exclude_user_id=(user or {}).get("user_id"))
+        payload["visitors"] = await visitors_for(s["id"], exclude_user_id=user_id)
         payload["saved"] = s["id"] in saved_ids
+        payload["has_checked_in"] = s["id"] in checkin_ids
+        payload["rating"] = await ratings_for(s["id"], user_id)
         spots_out.append(payload)
 
     spots_out.sort(key=lambda x: x["distance_m"])
-    return {"spots": spots_out, "origin": {"lat": lat or BASE_LAT, "lng": lng or BASE_LNG, "using_user_location": lat is not None and lng is not None}}
+    return {
+        "spots": spots_out,
+        "origin": {"lat": lat or BASE_LAT, "lng": lng or BASE_LNG, "using_user_location": lat is not None and lng is not None},
+    }
+
+
+@api_router.get("/spots/saved/list")
+async def list_saved(
+    request: Request,
+    authorization: Optional[str] = Header(default=None),
+    session_token: Optional[str] = Cookie(default=None),
+):
+    user = await get_current_user(request, authorization, session_token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    saved = []
+    async for row in db.saved_spots.find({"user_id": user["user_id"]}, {"_id": 0}).sort("saved_at", -1):
+        s = await get_spot_by_id(row["spot_id"])
+        if not s:
+            continue
+        payload = serialize_spot(s, None, None)
+        payload["saved"] = True
+        payload["visitors"] = await visitors_for(s["id"], exclude_user_id=user["user_id"])
+        payload["has_checked_in"] = await has_checked_in(user["user_id"], s["id"])
+        payload["rating"] = await ratings_for(s["id"], user["user_id"])
+        saved.append(payload)
+    return {"spots": saved}
 
 
 @api_router.get("/spots/{spot_id}")
-async def get_spot(spot_id: str, lat: Optional[float] = None, lng: Optional[float] = None):
+async def get_spot(
+    spot_id: str,
+    lat: Optional[float] = None,
+    lng: Optional[float] = None,
+    request: Request = None,
+    authorization: Optional[str] = Header(default=None),
+    session_token: Optional[str] = Cookie(default=None),
+):
     """Public spot detail — used by share links, no auth required."""
-    s = SPOTS_BY_ID.get(spot_id)
+    s = await get_spot_by_id(spot_id)
     if not s:
         raise HTTPException(status_code=404, detail="Spot not found")
+    user = await get_current_user(request, authorization, session_token) if request else None
+    user_id = (user or {}).get("user_id")
     payload = serialize_spot(s, lat, lng)
     payload["visitors"] = await visitors_for(spot_id)
+    payload["rating"] = await ratings_for(spot_id, user_id)
     return payload
 
 
@@ -345,7 +527,8 @@ async def save_spot(
     user = await get_current_user(request, authorization, session_token)
     if not user:
         raise HTTPException(status_code=401, detail="Not authenticated")
-    if spot_id not in SPOTS_BY_ID:
+    s = await get_spot_by_id(spot_id)
+    if not s:
         raise HTTPException(status_code=404, detail="Spot not found")
     await db.saved_spots.update_one(
         {"user_id": user["user_id"], "spot_id": spot_id},
@@ -369,27 +552,6 @@ async def unsave_spot(
     return {"saved": False, "spot_id": spot_id}
 
 
-@api_router.get("/spots/saved/list")
-async def list_saved(
-    request: Request,
-    authorization: Optional[str] = Header(default=None),
-    session_token: Optional[str] = Cookie(default=None),
-):
-    user = await get_current_user(request, authorization, session_token)
-    if not user:
-        raise HTTPException(status_code=401, detail="Not authenticated")
-    saved = []
-    async for row in db.saved_spots.find({"user_id": user["user_id"]}, {"_id": 0}).sort("saved_at", -1):
-        s = SPOTS_BY_ID.get(row["spot_id"])
-        if not s:
-            continue
-        payload = serialize_spot(s, None, None)
-        payload["saved"] = True
-        payload["visitors"] = await visitors_for(s["id"], exclude_user_id=user["user_id"])
-        saved.append(payload)
-    return {"spots": saved}
-
-
 # --- Check-in (Friend Pins) ---
 @api_router.post("/spots/{spot_id}/checkin")
 async def checkin_spot(
@@ -401,7 +563,8 @@ async def checkin_spot(
     user = await get_current_user(request, authorization, session_token)
     if not user:
         raise HTTPException(status_code=401, detail="Not authenticated")
-    if spot_id not in SPOTS_BY_ID:
+    s = await get_spot_by_id(spot_id)
+    if not s:
         raise HTTPException(status_code=404, detail="Spot not found")
     await db.spot_checkins.insert_one({
         "user_id": user["user_id"],
@@ -411,6 +574,135 @@ async def checkin_spot(
         "created_at": datetime.now(timezone.utc),
     })
     return {"checked_in": True, "spot_id": spot_id}
+
+
+# --- Ratings ---
+class RatingRequest(BaseModel):
+    stars: int = Field(ge=1, le=5)
+
+
+@api_router.post("/spots/{spot_id}/rate")
+async def rate_spot(
+    spot_id: str,
+    payload: RatingRequest,
+    request: Request,
+    authorization: Optional[str] = Header(default=None),
+    session_token: Optional[str] = Cookie(default=None),
+):
+    user = await get_current_user(request, authorization, session_token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    s = await get_spot_by_id(spot_id)
+    if not s:
+        raise HTTPException(status_code=404, detail="Spot not found")
+    if not await has_checked_in(user["user_id"], spot_id):
+        raise HTTPException(status_code=403, detail="Check in first to rate this spot")
+    await db.ratings.update_one(
+        {"user_id": user["user_id"], "spot_id": spot_id},
+        {"$set": {
+            "user_id": user["user_id"],
+            "spot_id": spot_id,
+            "stars": payload.stars,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }},
+        upsert=True,
+    )
+    stats = await ratings_for(spot_id, user["user_id"])
+    return {"ok": True, "rating": stats}
+
+
+# --- Add Your Spot: image upload + create ---
+ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+
+
+@api_router.post("/spots/upload-image")
+async def upload_spot_image(
+    request: Request,
+    file: UploadFile = File(...),
+    authorization: Optional[str] = Header(default=None),
+    session_token: Optional[str] = Cookie(default=None),
+):
+    user = await get_current_user(request, authorization, session_token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    ctype = (file.content_type or "").lower()
+    if ctype not in ALLOWED_IMAGE_TYPES:
+        raise HTTPException(status_code=415, detail=f"Unsupported image type: {ctype}")
+    data = await file.read()
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Image is larger than 5 MB")
+    ext = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}[ctype]
+    path = f"{APP_NAME}/spots/{user['user_id']}/{uuid.uuid4().hex}.{ext}"
+    result = put_object(path, data, ctype)
+    # Record file for soft-delete + reverse lookup
+    await db.uploads.insert_one({
+        "storage_path": result["path"],
+        "user_id": user["user_id"],
+        "content_type": ctype,
+        "size": result.get("size", len(data)),
+        "is_deleted": False,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    })
+    # Return a relative API URL that the frontend can prefix with REACT_APP_BACKEND_URL
+    return {"path": result["path"], "url": f"/api/files/{result['path']}"}
+
+
+class CreateSpotRequest(BaseModel):
+    name: str
+    tag: str = "Spot"
+    lat: float
+    lng: float
+    blurb: str = ""
+    image: str  # relative /api/files/... or full URL
+
+
+@api_router.post("/spots")
+async def create_spot(
+    payload: CreateSpotRequest,
+    request: Request,
+    authorization: Optional[str] = Header(default=None),
+    session_token: Optional[str] = Cookie(default=None),
+):
+    user = await get_current_user(request, authorization, session_token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(status_code=422, detail="Name is required")
+    if not payload.image:
+        raise HTTPException(status_code=422, detail="Image is required")
+    spot_id = f"spot_{uuid.uuid4().hex[:10]}"
+    doc = {
+        "id": spot_id,
+        "name": name[:80],
+        "tag": (payload.tag or "Spot")[:40],
+        "lat": payload.lat,
+        "lng": payload.lng,
+        "blurb": (payload.blurb or "")[:400],
+        "image": payload.image,
+        "created_by": user["user_id"],
+        "created_by_name": user.get("name") or "Someone",
+        "created_at": datetime.now(timezone.utc),
+    }
+    await db.user_spots.insert_one(doc)
+    s = await get_spot_by_id(spot_id)
+    out = serialize_spot(s, None, None)
+    out["visitors"] = []
+    out["saved"] = False
+    out["has_checked_in"] = False
+    out["rating"] = {"avg": 0.0, "count": 0, "my_rating": None}
+    return out
+
+
+@api_router.get("/files/{path:path}")
+async def serve_file(path: str):
+    """Public file serve — spots' images are public discovery data."""
+    record = await db.uploads.find_one({"storage_path": path, "is_deleted": False}, {"_id": 0})
+    if not record:
+        raise HTTPException(status_code=404, detail="File not found")
+    data, ctype = get_object(path)
+    return Response(content=data, media_type=record.get("content_type") or ctype, headers={"Cache-Control": "public, max-age=86400"})
 
 
 # Include the router in the main app

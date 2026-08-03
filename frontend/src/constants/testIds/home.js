@@ -14,6 +14,7 @@ export const HOME = {
         savedTab: 'home-saved-tab',
         nearbyTab: 'home-nearby-tab',
         emptySaved: 'home-empty-saved',
+        addSpotButton: 'home-add-spot-button',
 };
 
 export const SPOT = {
@@ -22,6 +23,20 @@ export const SPOT = {
         checkinButton: 'spot-checkin-button',
         visitorsStack: 'spot-visitors-stack',
         distance: 'spot-distance',
+        ratingStars: 'spot-rating-stars',
+        ratingStar: 'spot-rating-star',
+        ratingSummary: 'spot-rating-summary',
+};
+
+export const ADD_SPOT = {
+        dialog: 'add-spot-dialog',
+        nameInput: 'add-spot-name-input',
+        tagInput: 'add-spot-tag-input',
+        blurbInput: 'add-spot-blurb-input',
+        fileInput: 'add-spot-file-input',
+        useLocation: 'add-spot-use-location',
+        submitButton: 'add-spot-submit-button',
+        cancelButton: 'add-spot-cancel-button',
 };
 
 export const SHARE_PAGE = {

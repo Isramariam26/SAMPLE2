@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { MapPin, Compass, ArrowRight, Copy, Check } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
+import { resolveImageUrl } from "@/lib/img";
 import { SHARE_PAGE } from "@/constants/testIds";
 
 export default function SharePage() {
@@ -95,7 +96,7 @@ export default function SharePage() {
         </p>
 
         <div className="mt-8 rounded-md overflow-hidden border-2 border-[#171717] shadow-[6px_6px_0_0_rgba(23,23,23,1)]">
-          <img src={spot.image} alt={spot.name} className="w-full aspect-[16/9] object-cover" />
+          <img src={resolveImageUrl(spot.image)} alt={spot.name} className="w-full aspect-[16/9] object-cover" />
         </div>
 
         {spot.blurb && (

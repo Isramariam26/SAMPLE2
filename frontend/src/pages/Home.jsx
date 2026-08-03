@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { MapPin, LogOut, Compass, Bookmark, Share2, Check } from "lucide-react";
+import { MapPin, LogOut, Compass, Bookmark, Share2, Check, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/AuthContext";
 import { apiFetch } from "@/lib/api";
+import { resolveImageUrl } from "@/lib/img";
+import { StarRating } from "@/components/StarRating";
+import AddSpotDialog from "@/components/AddSpotDialog";
 import { HOME, LOGOUT, SPOT } from "@/constants/testIds";
 
 const RADII = [
@@ -24,6 +27,7 @@ export default function Home() {
   const [radiusIdx, setRadiusIdx] = useState(1);
   const [coords, setCoords] = useState(null);
   const [locState, setLocState] = useState("idle"); // idle | loading | granted | denied
+  const [addOpen, setAddOpen] = useState(false);
 
   const loadFeed = useCallback(async (c) => {
     setFetching(true);
@@ -116,6 +120,15 @@ export default function Home() {
     }
   };
 
+  const onRated = (spotId, rating) => {
+    setSpots((prev) => prev.map((s) => (s.id === spotId ? { ...s, rating } : s)));
+    setSaved((prev) => prev.map((s) => (s.id === spotId ? { ...s, rating } : s)));
+  };
+
+  const onSpotCreated = (created) => {
+    setSpots((prev) => [created, ...prev]);
+  };
+
   const visibleSpots = useMemo(() => {
     const list = tab === "saved" ? saved : spots;
     const max = RADII[radiusIdx].meters;
@@ -140,6 +153,13 @@ export default function Home() {
           </div>
 
           <div className="flex items-center gap-3" data-testid={HOME.profileCard}>
+            <Button
+              data-testid={HOME.addSpotButton}
+              onClick={() => setAddOpen(true)}
+              className="border-2 border-[#171717] rounded-md bg-[#FDE047] text-[#171717] hover:bg-[#FDE047] hover:-translate-y-0.5 [transition:transform_0.15s_ease,background-color_0.15s_ease] shadow-[2px_2px_0_0_rgba(23,23,23,1)] h-9 px-3 font-medium"
+            >
+              <Plus className="h-4 w-4 mr-1" /> <span className="text-sm">Add spot</span>
+            </Button>
             {user.picture ? (
               <img src={user.picture} alt={user.name} className="h-9 w-9 rounded-md border-2 border-[#171717] object-cover" />
             ) : (
@@ -237,16 +257,24 @@ export default function Home() {
                 onSave={() => toggleSave(s)}
                 onShare={() => shareSpot(s)}
                 onCheckIn={() => checkIn(s)}
+                onRated={(r) => onRated(s.id, r)}
               />
             ))}
           </div>
         )}
       </section>
+
+      <AddSpotDialog
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        onCreated={onSpotCreated}
+        presetCoords={coords}
+      />
     </div>
   );
 }
 
-function SpotCard({ spot, index, onSave, onShare, onCheckIn }) {
+function SpotCard({ spot, index, onSave, onShare, onCheckIn, onRated }) {
   const spans = [
     "md:col-span-2 md:row-span-2",
     "md:col-span-1",
@@ -264,7 +292,7 @@ function SpotCard({ spot, index, onSave, onShare, onCheckIn }) {
       className={`relative overflow-hidden rounded-md border-2 border-[#171717] bg-white shadow-[6px_6px_0_0_rgba(23,23,23,1)] hover:shadow-[9px_9px_0_0_rgba(23,23,23,1)] [transition:transform_0.2s_ease,box-shadow_0.2s_ease] ${spans[index % spans.length]}`}
     >
       <div className="relative aspect-[4/3] w-full overflow-hidden border-b-2 border-[#171717]">
-        <img src={spot.image} alt={spot.name} className="h-full w-full object-cover" />
+        <img src={resolveImageUrl(spot.image)} alt={spot.name} className="h-full w-full object-cover" />
         <span className={`absolute top-3 left-3 inline-block ${tint} border-2 border-[#171717] px-2.5 py-1 text-xs font-medium rounded-sm shadow-[2px_2px_0_0_rgba(23,23,23,1)]`}>
           {spot.tag}
         </span>
@@ -293,18 +321,29 @@ function SpotCard({ spot, index, onSave, onShare, onCheckIn }) {
             <h3 className="font-heading font-black text-xl text-[#171717] tracking-tight">{spot.name}</h3>
             <p className="text-sm text-[#171717]/60 mt-1 flex items-center gap-1" data-testid={SPOT.distance}>
               <Compass className="h-3.5 w-3.5" /> {formatDistance(spot.distance_m)}
+              {spot.created_by_name && <span className="ml-2 text-[#171717]/50">· added by {spot.created_by_name}</span>}
             </p>
           </div>
         </div>
         {spot.blurb && <p className="text-sm text-[#171717]/75 leading-relaxed">{spot.blurb}</p>}
+
+        <StarRating
+          avg={spot.rating?.avg || 0}
+          count={spot.rating?.count || 0}
+          myRating={spot.rating?.my_rating}
+          canRate={!!spot.has_checked_in}
+          spotId={spot.id}
+          onRated={onRated}
+        />
+
         <div className="flex items-center justify-between pt-1">
           <VisitorsStack visitors={spot.visitors} />
           <button
             data-testid={SPOT.checkinButton}
             onClick={onCheckIn}
-            className="h-9 px-3 rounded-md border-2 border-[#171717] bg-white text-sm font-medium inline-flex items-center gap-1.5 shadow-[2px_2px_0_0_rgba(23,23,23,1)] hover:bg-[#A7F3D0] hover:-translate-y-0.5 [transition:transform_0.15s_ease,background-color_0.15s_ease]"
+            className={`h-9 px-3 rounded-md border-2 border-[#171717] text-sm font-medium inline-flex items-center gap-1.5 shadow-[2px_2px_0_0_rgba(23,23,23,1)] hover:-translate-y-0.5 [transition:transform_0.15s_ease,background-color_0.15s_ease] ${spot.has_checked_in ? "bg-[#A7F3D0]" : "bg-white hover:bg-[#A7F3D0]"}`}
           >
-            <Check className="h-3.5 w-3.5" /> Check in
+            <Check className="h-3.5 w-3.5" /> {spot.has_checked_in ? "Checked in" : "Check in"}
           </button>
         </div>
       </div>
